@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="音高检测">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0d1117">
+  <title>实时音高检测</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #30363d;
+      --text: #f0f6fc;
+      --text-muted: #8b949e;
+      --green: #3fb950;
+      --yellow: #d29922;
+      --red: #f85149;
+      --accent: #58a6ff;
+      --accent-dark: #1f6feb;
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 520px;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding:
+        max(12px, env(safe-area-inset-top))
+        max(14px, env(safe-area-inset-right))
+        max(14px, env(safe-area-inset-bottom))
+        max(14px, env(safe-area-inset-left));
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 2px 0;
+      flex-shrink: 0;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .status-badge.active {
+      color: var(--green);
+      border-color: rgba(63, 185, 80, 0.35);
+    }
+
+    .status-badge.active .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    /* Error banner */
+    .error-banner {
+      display: none;
+      background: rgba(248, 81, 73, 0.14);
+      border: 1px solid rgba(248, 81, 73, 0.45);
+      color: #ffaba8;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      flex-shrink: 0;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+
+    /* Main pitch card */
+    .pitch-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .note-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 10px;
+      min-height: 68px;
+    }
+
+    .note-main {
+      font-size: 62px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -1.5px;
+      font-variant-numeric: tabular-nums;
+      transition: color 0.12s ease;
+    }
+
+    .note-octave {
+      font-size: 30px;
+      font-weight: 600;
+      opacity: 0.78;
+      margin-left: 1px;
+    }
+
+    .note-sub {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      font-size: 13px;
+      color: var(--text-muted);
+      min-width: 54px;
+    }
+
+    .note-solfege {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      opacity: 0.85;
+    }
+
+    .metrics-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      padding: 0 2px;
+    }
+
+    .freq-value {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .cents-value {
+      font-weight: 600;
+      transition: color 0.12s ease;
+    }
+
+    /* Cents meter */
+    .meter-wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .meter-track {
+      position: relative;
+      width: 100%;
+      height: 22px;
+      background: var(--surface-2);
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .meter-zone-green {
+      position: absolute;
+      left: 40%;
+      width: 20%;
+      top: 0;
+      bottom: 0;
+      background: rgba(63, 185, 80, 0.15);
+    }
+
+    .meter-zone-yellow-l {
+      position: absolute;
+      left: 25%;
+      width: 15%;
+      top: 0;
+      bottom: 0;
+      background: rgba(210, 153, 34, 0.1);
+    }
+
+    .meter-zone-yellow-r {
+      position: absolute;
+      left: 60%;
+      width: 15%;
+      top: 0;
+      bottom: 0;
+      background: rgba(210, 153, 34, 0.1);
+    }
+
+    .meter-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      transform: translateX(-50%);
+      background: rgba(240, 246, 252, 0.45);
+    }
+
+    .meter-fill {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 50%;
+      width: 0;
+      border-radius: 4px;
+      background: var(--green);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    .meter-needle {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      left: 50%;
+      width: 6px;
+      margin-left: -3px;
+      border-radius: 3px;
+      background: var(--text-muted);
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
+      opacity: 0.35;
+      transition: left 0.06s linear, background 0.12s ease, opacity 0.12s ease;
+    }
+
+    .meter-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      padding: 0 4px;
+    }
+
+    /* Volume bar */
+    .volume-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .volume-track {
+      flex: 1;
+      height: 5px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .volume-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.05s linear;
+    }
+
+    /* History canvas card */
+    .canvas-card {
+      flex: 1;
+      min-height: 190px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .canvas-header {
+      position: absolute;
+      top: 8px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .canvas-legend {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .legend-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    #historyCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .a4-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .a4-label {
+      font-size: 13px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      min-width: 78px;
+    }
+
+    .a4-label strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .a4-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 18px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .a4-btn:active {
+      background: #2b3441;
+    }
+
+    .a4-slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    .a4-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--text);
+      cursor: pointer;
+    }
+
+    .a4-reset {
+      font-size: 11px;
+      color: var(--accent);
+      background: none;
+      border: none;
+      padding: 4px 2px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .toggle-btn {
+      width: 100%;
+      height: 54px;
+      border: none;
+      border-radius: 16px;
+      background: var(--accent-dark);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(31, 111, 235, 0.3);
+      transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .toggle-btn:active {
+      transform: scale(0.985);
+    }
+
+    .toggle-btn.running {
+      background: #da3633;
+      box-shadow: 0 4px 16px rgba(218, 54, 51, 0.3);
+    }
+
+    .state-green { color: var(--green); }
+    .state-yellow { color: var(--yellow); }
+    .state-red { color: var(--red); }
+    .state-idle { color: var(--text-muted); }
+
+    @media (max-height: 670px) {
+      .pitch-card { padding: 12px 14px 10px; gap: 7px; }
+      .note-main { font-size: 52px; }
+      .note-octave { font-size: 24px; }
+      .note-row { min-height: 56px; }
+      .toggle-btn { height: 48px; font-size: 17px; }
+      .canvas-card { min-height: 150px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="title-group">
+        <h1 class="title">实时音高检测</h1>
+      </div>
+      <div class="status-badge" id="statusBadge">
+        <span class="status-dot"></span>
+        <span id="statusText">未开始</span>
+      </div>
+    </header>
+
+    <div class="error-banner" id="errorBanner" role="alert"></div>
+
+    <section class="pitch-card" aria-label="当前音高">
+      <div class="note-row">
+        <div class="note-main state-idle" id="noteDisplay">--</div>
+        <div class="note-sub">
+          <span class="note-solfege" id="solfegeDisplay">--</span>
+          <span id="jianpuDisplay">简谱 --</span>
+        </div>
+      </div>
+
+      <div class="metrics-row">
+        <span class="freq-value" id="freqDisplay">-- Hz</span>
+        <span class="cents-value state-idle" id="centsDisplay">等待发声</span>
+      </div>
+
+      <div class="meter-wrap">
+        <div class="meter-track">
+          <div class="meter-zone-yellow-l"></div>
+          <div class="meter-zone-green"></div>
+          <div class="meter-zone-yellow-r"></div>
+          <div class="meter-center"></div>
+          <div class="meter-fill" id="meterFill"></div>
+          <div class="meter-needle" id="meterNeedle"></div>
+        </div>
+        <div class="meter-labels">
+          <span>-50¢ 偏低</span>
+          <span>0¢ 准确</span>
+          <span>偏高 +50¢</span>
+        </div>
+      </div>
+
+      <div class="volume-row">
+        <span>音量</span>
+        <div class="volume-track">
+          <div class="volume-fill" id="volumeFill"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="canvas-card" aria-label="音高曲线">
+      <div class="canvas-header">
+        <span>最近 8 秒音高曲线</span>
+        <span class="canvas-legend">
+          <span class="legend-item"><span class="legend-dot" style="background:var(--green)"></span>准</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--yellow)"></span>稍偏</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--red)"></span>偏</span>
+        </span>
+      </div>
+      <canvas id="historyCanvas"></canvas>
+    </section>
+
+    <section class="controls">
+      <div class="a4-card">
+        <span class="a4-label">A4 = <strong id="a4Value">440</strong> Hz</span>
+        <button class="a4-btn" id="a4Minus" type="button" aria-label="降低 A4 参考音">−</button>
+        <input class="a4-slider" id="a4Slider" type="range" min="415" max="466" step="1" value="440" aria-label="A4 参考频率">
+        <button class="a4-btn" id="a4Plus" type="button" aria-label="升高 A4 参考音">+</button>
+        <button class="a4-reset" id="a4Reset" type="button">重置</button>
+      </div>
+      <button class="toggle-btn" id="toggleBtn" type="button">开始检测</button>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const SOLFEGE_NAMES = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
+      const JIANPU_NAMES = ['1', '#1', '2', '#2', '3', '4', '#4', '5', '#5', '6', '#6', '7'];
+
+      const MIN_FREQ = 60;
+      const MAX_FREQ = 1500;
+      const RMS_THRESHOLD = 0.01;
+      const YIN_THRESHOLD = 0.15;
+      const HISTORY_SECONDS = 8;
+      const MEDIAN_WINDOW = 5;
+      const HOLD_SILENCE_MS = 450;
+
+      // DOM elements
+      const statusBadge = document.getElementById('statusBadge');
+      const statusText = document.getElementById('statusText');
+      const errorBanner = document.getElementById('errorBanner');
+      const noteDisplay = document.getElementById('noteDisplay');
+      const solfegeDisplay = document.getElementById('solfegeDisplay');
+      const jianpuDisplay = document.getElementById('jianpuDisplay');
+      const freqDisplay = document.getElementById('freqDisplay');
+      const centsDisplay = document.getElementById('centsDisplay');
+      const meterFill = document.getElementById('meterFill');
+      const meterNeedle = document.getElementById('meterNeedle');
+      const volumeFill = document.getElementById('volumeFill');
+      const historyCanvas = document.getElementById('historyCanvas');
+      const canvasCtx = historyCanvas.getContext('2d');
+      const a4Value = document.getElementById('a4Value');
+      const a4Slider = document.getElementById('a4Slider');
+      const a4Minus = document.getElementById('a4Minus');
+      const a4Plus = document.getElementById('a4Plus');
+      const a4Reset = document.getElementById('a4Reset');
+      const toggleBtn = document.getElementById('toggleBtn');
+
+      // State
+      let audioCtx = null;
+      let mediaStream = null;
+      let sourceNode = null;
+      let analyserNode = null;
+      let timeBuffer = null;
+      let yinBuffer = null;
+      let rafId = null;
+      let isRunning = false;
+      let a4Ref = 440;
+
+      let recentFreqs = [];
+      let history = []; // { t: ms, midi: number|null, cents: number }
+      let lastVoicedTime = 0;
+      let currentActiveMidi = null;
+      let viewCenterMidi = 60; // C4 default
+      let viewHalfSpan = 10; // ±10 semitones visible
+
+      // Reusable Canvas dimensions
+      let canvasWidth = 0;
+      let canvasHeight = 0;
+
+      function computeRMS(buf) {
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const v = buf[i];
+          sum += v * v;
+        }
+        return Math.sqrt(sum / buf.length);
+      }
+
+      /**
+       * YIN pitch detection algorithm with parabolic interpolation.
+       * Returns detected frequency in Hz, or -1 if unvoiced / silence.
+       */
+      function detectPitchYIN(buf, sampleRate, minFreq, maxFreq, rmsGate, threshold, workBuf) {
+        const rms = computeRMS(buf);
+        if (rms < rmsGate) {
+          return -1;
+        }
+
+        const tauMin = Math.max(2, Math.floor(sampleRate / maxFreq));
+        const tauMax = Math.floor(sampleRate / minFreq);
+        const maxTauLimit = Math.floor(buf.length / 2) - 1;
+        const effectiveTauMax = Math.min(tauMax, maxTauLimit);
+        if (effectiveTauMax <= tauMin) {
+          return -1;
+        }
+
+        const windowSize = buf.length - effectiveTauMax - 1;
+        if (windowSize < 64) {
+          return -1;
+        }
+
+        const yin = workBuf && workBuf.length > effectiveTauMax
+          ? workBuf
+          : new Float32Array(effectiveTauMax + 1);
+
+        // Step 1 & 2: Difference function
+        yin[0] = 1;
+        let runningSum = 0;
+        for (let tau = 1; tau <= effectiveTauMax; tau++) {
+          let sum = 0;
+          for (let j = 0; j < windowSize; j++) {
+            const delta = buf[j] - buf[j + tau];
+            sum += delta * delta;
+          }
+          // Step 3: Cumulative mean normalized difference
+          runningSum += sum;
+          yin[tau] = runningSum > 0 ? (sum * tau) / runningSum : 1;
+        }
+
+        // Step 4: Absolute threshold search
+        let tauEstimate = -1;
+        for (let tau = tauMin; tau <= effectiveTauMax; tau++) {
+          if (yin[tau] < threshold) {
+            while (tau + 1 <= effectiveTauMax && yin[tau + 1] < yin[tau]) {
+              tau++;
+            }
+            tauEstimate = tau;
+            break;
+          }
+        }
+
+        if (tauEstimate === -1) {
+          return -1;
+        }
+
+        // Step 5: Parabolic interpolation around tauEstimate
+        let betterTau = tauEstimate;
+        if (tauEstimate > 1 && tauEstimate < effectiveTauMax) {
+          const s0 = yin[tauEstimate - 1];
+          const s1 = yin[tauEstimate];
+          const s2 = yin[tauEstimate + 1];
+          const denom = 2 * (2 * s1 - s0 - s2);
+          if (Math.abs(denom) > 1e-12) {
+            const shift = (s2 - s0) / denom;
+            if (Math.abs(shift) < 1) {
+              betterTau = tauEstimate + shift;
+            }
+          }
+        }
+
+        const freq = sampleRate / betterTau;
+        if (!Number.isFinite(freq) || freq < minFreq || freq > maxFreq) {
+          return -1;
+        }
+        return freq;
+      }
+
+      function freqToMidi(freq, refA4) {
+        return 69 + 12 * Math.log2(freq / refA4);
+      }
+
+      function midiToNoteInfo(midiFloat) {
+        const midi = Math.round(midiFloat);
+        const cents = (midiFloat - midi) * 100;
+        const pc = ((midi % 12) + 12) % 12;
+        const octave = Math.floor(midi / 12) - 1;
+        return {
+          midi: midi,
+          cents: cents,
+          name: NOTE_NAMES[pc],
+          octave: octave,
+          solfege: SOLFEGE_NAMES[pc],
+          jianpu: JIANPU_NAMES[pc]
+        };
+      }
+
+      function getMedian(arr) {
+        if (arr.length === 0) return -1;
+        const sorted = arr.slice().sort(function (a, b) { return a - b; });
+        const mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 === 1
+          ? sorted[mid]
+          : (sorted[mid - 1] + sorted[mid]) * 0.5;
+      }
+
+      function getAccuracyColor(absCents) {
+        if (absCents < 10) return { css: '#3fb950', cls: 'state-green', label: '音准很好' };
+        if (absCents < 25) return { css: '#d29922', cls: 'state-yellow', label: '稍有偏差' };
+        return { css: '#f85149', cls: 'state-red', label: '偏差较大' };
+      }
+
+      function showError(msg) {
+        errorBanner.textContent = msg;
+        errorBanner.classList.add('visible');
+      }
+
+      function clearError() {
+        errorBanner.textContent = '';
+        errorBanner.classList.remove('visible');
+      }
+
+      function setA4(val) {
+        const clamped = Math.max(415, Math.min(466, Math.round(Number(val) || 440)));
+        a4Ref = clamped;
+        a4Slider.value = String(clamped);
+        a4Value.textContent = String(clamped);
+      }
+
+      function resetReadout(message) {
+        noteDisplay.innerHTML = '--';
+        noteDisplay.className = 'note-main state-idle';
+        solfegeDisplay.textContent = '--';
+        jianpuDisplay.textContent = '简谱 --';
+        freqDisplay.textContent = '-- Hz';
+        centsDisplay.textContent = message || '等待发声';
+        centsDisplay.className = 'cents-value state-idle';
+        meterFill.style.opacity = '0';
+        meterNeedle.style.left = '50%';
+        meterNeedle.style.background = '#8b949e';
+        meterNeedle.style.opacity = '0.35';
+        currentActiveMidi = null;
+      }
+
+      function updateReadout(freq) {
+        const midiFloat = freqToMidi(freq, a4Ref);
+        const info = midiToNoteInfo(midiFloat);
+        const absCents = Math.abs(info.cents);
+        const acc = getAccuracyColor(absCents);
+        currentActiveMidi = info.midi;
+
+        noteDisplay.innerHTML = info.name + '<span class="note-octave">' + info.octave + '</span>';
+        noteDisplay.className = 'note-main ' + acc.cls;
+        solfegeDisplay.textContent = info.solfege;
+        jianpuDisplay.textContent = '简谱 ' + info.jianpu;
+        freqDisplay.textContent = freq.toFixed(1) + ' Hz';
+
+        const sign = info.cents >= 0 ? '+' : '';
+        let dir = '准确';
+        if (absCents >= 3) {
+          dir = info.cents > 0 ? '偏高' : '偏低';
+        }
+        centsDisplay.textContent = sign + info.cents.toFixed(1) + ' ¢ · ' + dir;
+        centsDisplay.className = 'cents-value ' + acc.cls;
+
+        // Meter (-50..+50 -> 0%..100%)
+        const clampedCents = Math.max(-50, Math.min(50, info.cents));
+        const pct = 50 + clampedCents;
+        meterNeedle.style.left = pct.toFixed(2) + '%';
+        meterNeedle.style.background = acc.css;
+        meterNeedle.style.opacity = '1';
+
+        meterFill.style.opacity = '0.45';
+        meterFill.style.background = acc.css;
+        if (clampedCents >= 0) {
+          meterFill.style.left = '50%';
+          meterFill.style.width = clampedCents.toFixed(2) + '%';
+        } else {
+          meterFill.style.left = pct.toFixed(2) + '%';
+          meterFill.style.width = (-clampedCents).toFixed(2) + '%';
+        }
+      }
+
+      function resizeCanvas() {
+        const rect = historyCanvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvasWidth = Math.max(1, Math.floor(rect.width));
+        canvasHeight = Math.max(1, Math.floor(rect.height));
+        historyCanvas.width = Math.floor(canvasWidth * dpr);
+        historyCanvas.height = Math.floor(canvasHeight * dpr);
+        canvasCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawHistory(performance.now());
+      }
+
+      function drawHistory(now) {
+        const w = canvasWidth;
+        const h = canvasHeight;
+        if (w <= 0 || h <= 0) return;
+
+        const ctx = canvasCtx;
+        ctx.clearRect(0, 0, w, h);
+
+        const padLeft = 42;
+        const padRight = 10;
+        const padTop = 30;
+        const padBottom = 14;
+        const plotW = Math.max(1, w - padLeft - padRight);
+        const plotH = Math.max(1, h - padTop - padBottom);
+
+        // Smoothly auto-center view around recent voiced notes
+        const minVisibleWindow = now - HISTORY_SECONDS * 1000;
+        let targetCenter = viewCenterMidi;
+        const recentVoiced = [];
+        for (let i = history.length - 1; i >= 0; i--) {
+          const p = history[i];
+          if (p.t < now - 3500) break;
+          if (p.midi !== null) recentVoiced.push(p.midi);
+        }
+        if (recentVoiced.length > 0) {
+          let sum = 0;
+          let minM = Infinity;
+          let maxM = -Infinity;
+          for (let i = 0; i < recentVoiced.length; i++) {
+            const m = recentVoiced[i];
+            sum += m;
+            if (m < minM) minM = m;
+            if (m > maxM) maxM = m;
+          }
+          targetCenter = sum / recentVoiced.length;
+          const desiredSpan = Math.max(9, Math.min(20, (maxM - minM) * 0.65 + 4));
+          viewHalfSpan += (desiredSpan - viewHalfSpan) * 0.08;
+        } else {
+          viewHalfSpan += (10 - viewHalfSpan) * 0.03;
+        }
+        viewCenterMidi += (targetCenter - viewCenterMidi) * 0.08;
+
+        const minMidi = viewCenterMidi - viewHalfSpan;
+        const maxMidi = viewCenterMidi + viewHalfSpan;
+
+        function midiToY(m) {
+          const ratio = (m - minMidi) / (maxMidi - minMidi);
+          return padTop + plotH * (1 - ratio);
+        }
+
+        function timeToX(t) {
+          const ratio = (t - minVisibleWindow) / (HISTORY_SECONDS * 1000);
+          return padLeft + plotW * ratio;
+        }
+
+        // Semitone grid lines & labels
+        const startNote = Math.floor(minMidi);
+        const endNote = Math.ceil(maxMidi);
+        ctx.font = '11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+
+        for (let m = startNote; m <= endNote; m++) {
+          const y = midiToY(m);
+          if (y < padTop - 4 || y > padTop + plotH + 4) continue;
+
+          const pc = ((m % 12) + 12) % 12;
+          const isNatural = NOTE_NAMES[pc].indexOf('#') === -1;
+          const isC = pc === 0;
+          const isActive = currentActiveMidi === m;
+
+          if (isActive) {
+            const bandH = plotH / (maxMidi - minMidi);
+            ctx.fillStyle = 'rgba(88, 166, 255, 0.09)';
+            ctx.fillRect(padLeft, y - bandH * 0.5, plotW, bandH);
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(w - padRight, y);
+          if (isActive) {
+            ctx.strokeStyle = 'rgba(88, 166, 255, 0.5)';
+            ctx.lineWidth = 1.2;
+          } else if (isC) {
+            ctx.strokeStyle = 'rgba(139, 148, 158, 0.35)';
+            ctx.lineWidth = 1;
+          } else if (isNatural) {
+            ctx.strokeStyle = 'rgba(48, 54, 61, 0.75)';
+            ctx.lineWidth = 0.8;
+          } else {
+            ctx.strokeStyle = 'rgba(48, 54, 61, 0.32)';
+            ctx.lineWidth = 0.6;
+          }
+          ctx.stroke();
+
+          if (isNatural || isActive) {
+            const octave = Math.floor(m / 12) - 1;
+            ctx.fillStyle = isActive ? '#58a6ff' : (isC ? '#f0f6fc' : '#6e7681');
+            ctx.fillText(NOTE_NAMES[pc] + octave, padLeft - 6, y);
+          }
+        }
+
+        // Clip plot region for pitch curve
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(padLeft, padTop, plotW, plotH);
+        ctx.clip();
+
+        // Draw subtle vertical time grid (every 2 seconds)
+        ctx.strokeStyle = 'rgba(48, 54, 61, 0.45)';
+        ctx.lineWidth = 0.8;
+        ctx.setLineDash([3, 4]);
+        for (let s = 2; s < HISTORY_SECONDS; s += 2) {
+          const x = padLeft + plotW * (s / HISTORY_SECONDS);
+          ctx.beginPath();
+          ctx.moveTo(x, padTop);
+          ctx.lineTo(x, padTop + plotH);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        // Draw pitch curve segments
+        let prev = null;
+        for (let i = 0; i < history.length; i++) {
+          const pt = history[i];
+          if (pt.t < minVisibleWindow - 200) continue;
+
+          if (pt.midi === null) {
+            prev = null;
+            continue;
+          }
+
+          const x = timeToX(pt.t);
+          const y = midiToY(pt.midi);
+          const color = getAccuracyColor(Math.abs(pt.cents)).css;
+
+          if (prev !== null && (pt.t - prev.t) < 160 && Math.abs(pt.midi - prev.midi) < 7) {
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(x, y);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3.2;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+          }
+
+          prev = { x: x, y: y, t: pt.t, midi: pt.midi };
+        }
+
+        // Highlight latest point
+        if (history.length > 0) {
+          const last = history[history.length - 1];
+          if (last.midi !== null && now - last.t < 200) {
+            const x = timeToX(last.t);
+            const y = midiToY(last.midi);
+            const color = getAccuracyColor(Math.abs(last.cents)).css;
+            ctx.beginPath();
+            ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(x, y, 9, 0, Math.PI * 2);
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = 0.4;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
+        }
+
+        ctx.restore();
+
+        // Empty hint
+        if (history.length === 0 || !history.some(function (p) { return p.midi !== null; })) {
+          ctx.fillStyle = 'rgba(139, 148, 158, 0.7)';
+          ctx.font = '13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            isRunning ? '请对着麦克风哼唱或发声…' : '点击下方「开始检测」开始实时测音高',
+            padLeft + plotW / 2,
+            padTop + plotH / 2
+          );
+        }
+      }
+
+      function tick() {
+        if (!isRunning || !analyserNode || !audioCtx) return;
+
+        const now = performance.now();
+        analyserNode.getFloatTimeDomainData(timeBuffer);
+
+        const rms = computeRMS(timeBuffer);
+        const volPct = Math.min(100, Math.pow(rms / 0.2, 0.65) * 100);
+        volumeFill.style.width = volPct.toFixed(1) + '%';
+
+        const rawFreq = detectPitchYIN(
+          timeBuffer,
+          audioCtx.sampleRate,
+          MIN_FREQ,
+          MAX_FREQ,
+          RMS_THRESHOLD,
+          YIN_THRESHOLD,
+          yinBuffer
+        );
+
+        if (rawFreq > 0) {
+          recentFreqs.push(rawFreq);
+          if (recentFreqs.length > MEDIAN_WINDOW) {
+            recentFreqs.shift();
+          }
+          const smoothFreq = getMedian(recentFreqs);
+          const midiFloat = freqToMidi(smoothFreq, a4Ref);
+          const info = midiToNoteInfo(midiFloat);
+          updateReadout(smoothFreq);
+          history.push({ t: now, midi: midiFloat, cents: info.cents });
+          lastVoicedTime = now;
+        } else {
+          if (now - lastVoicedTime > HOLD_SILENCE_MS) {
+            recentFreqs = [];
+            resetReadout('等待发声');
+          }
+          history.push({ t: now, midi: null, cents: 0 });
+        }
+
+        // Trim old history
+        const cutoff = now - (HISTORY_SECONDS + 1) * 1000;
+        while (history.length > 0 && history[0].t < cutoff) {
+          history.shift();
+        }
+
+        drawHistory(now);
+        rafId = requestAnimationFrame(tick);
+      }
+
+      async function startDetection() {
+        clearError();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showError(
+            '当前环境不支持麦克风访问。iPhone 上请使用 Safari 打开 HTTPS 网址（直接打开本地文件无法调用麦克风）。'
+          );
+          return;
+        }
+
+        toggleBtn.disabled = true;
+        toggleBtn.textContent = '正在启动…';
+
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) {
+            throw new Error('浏览器不支持 Web Audio API。');
+          }
+
+          audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+          }
+
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
+          });
+
+          sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+          analyserNode = audioCtx.createAnalyser();
+          analyserNode.fftSize = audioCtx.sampleRate > 64000 ? 8192 : 4096;
+          analyserNode.smoothingTimeConstant = 0;
+
+          // Do NOT connect to audioCtx.destination to avoid acoustic feedback.
+          sourceNode.connect(analyserNode);
+
+          timeBuffer = new Float32Array(analyserNode.fftSize);
+          const maxTau = Math.ceil(audioCtx.sampleRate / MIN_FREQ) + 2;
+          yinBuffer = new Float32Array(maxTau);
+
+          recentFreqs = [];
+          history = [];
+          lastVoicedTime = 0;
+          isRunning = true;
+
+          statusBadge.classList.add('active');
+          statusText.textContent = '检测中 · ' + Math.round(audioCtx.sampleRate / 1000) + 'kHz';
+          toggleBtn.disabled = false;
+          toggleBtn.classList.add('running');
+          toggleBtn.textContent = '停止检测';
+
+          resetReadout('等待发声');
+          rafId = requestAnimationFrame(tick);
+        } catch (err) {
+          await stopDetection();
+          let msg = '无法开启麦克风：';
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            msg += '麦克风权限被拒绝。请在 iPhone「设置 → Safari 浏览器 → 麦克风」中允许访问，然后刷新页面重试。';
+          } else if (err && err.name === 'NotFoundError') {
+            msg += '未检测到可用的麦克风设备。';
+          } else if (err && err.name === 'SecurityError') {
+            msg += '浏览器要求通过 HTTPS 安全链接访问麦克风。';
+          } else {
+            msg += (err && err.message) ? err.message : '未知错误';
+          }
+          showError(msg);
+        }
+      }
+
+      async function stopDetection() {
+        isRunning = false;
+
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+
+        if (sourceNode) {
+          try { sourceNode.disconnect(); } catch (e) {}
+          sourceNode = null;
+        }
+        analyserNode = null;
+
+        if (mediaStream) {
+          mediaStream.getTracks().forEach(function (track) {
+            try { track.stop(); } catch (e) {}
+          });
+          mediaStream = null;
+        }
+
+        if (audioCtx) {
+          try { await audioCtx.close(); } catch (e) {}
+          audioCtx = null;
+        }
+
+        volumeFill.style.width = '0%';
+        statusBadge.classList.remove('active');
+        statusText.textContent = '未开始';
+        toggleBtn.disabled = false;
+        toggleBtn.classList.remove('running');
+        toggleBtn.textContent = '开始检测';
+        resetReadout('已停止');
+        drawHistory(performance.now());
+      }
+
+      // Event listeners
+      toggleBtn.addEventListener('click', function () {
+        if (isRunning) {
+          stopDetection();
+        } else {
+          startDetection();
+        }
+      });
+
+      a4Slider.addEventListener('input', function () {
+        setA4(a4Slider.value);
+      });
+      a4Minus.addEventListener('click', function () { setA4(a4Ref - 1); });
+      a4Plus.addEventListener('click', function () { setA4(a4Ref + 1); });
+      a4Reset.addEventListener('click', function () { setA4(440); });
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', function () {
+        setTimeout(resizeCanvas, 120);
+      });
+      window.addEventListener('pagehide', function () {
+        if (isRunning) stopDetection();
+      });
+
+      // Init
+      setA4(440);
+      resizeCanvas();
+    })();
+  </script>
+</body>
+</html>
